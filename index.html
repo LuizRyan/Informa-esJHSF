@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cadastro v4 · iwykywtjwcldasngbkfu</title>
+<title>Cadastro v5 · iwykywtjwcldasngbkfu</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#253343;font:14px system-ui;background:white}
@@ -16,10 +16,14 @@ input,select{display:block;margin-top:6px;width:100%;height:42px;border:1px soli
 footer{display:flex;align-items:center;gap:15px;justify-content:flex-end;margin:22px 0;color:#175e56}
 button{background:#126859;color:white;border:0;border-radius:7px;padding:12px 34px;font:600 15px system-ui;cursor:pointer}
 button:disabled{opacity:.6}button:hover{background:#10534b}
+[hidden]{display:none!important}
+.linha{color:#106859;font-weight:700}
+.linha input{background:#effbf7;border-color:#419b86;font-weight:600}
 </style></head><body><main><form id="cadastro" method="post">
 <section aria-label="Colaborador">
 <label>Nome completo<input name="nome" autocomplete="off"></label>
-<label>Telefone<input name="telefone" autocomplete="off"></label>
+<label class="linha">Linha em atendimento<input name="linha_atendimento" type="tel" placeholder="(DDD) número da linha" autocomplete="off"></label>
+<label>Telefone para contato<input name="telefone" type="tel" autocomplete="off"></label>
 <label>E-mail<input name="email" autocomplete="off"></label>
 <label>Empresa<input name="empresa" autocomplete="off"></label>
 <label>Departamento<input name="departamento" autocomplete="off"></label>
@@ -30,13 +34,13 @@ button:disabled{opacity:.6}button:hover{background:#10534b}
 </section>
 <section aria-label="Dispositivo">
 <label>Linha corporativa?<select name="linha_corporativa"><option></option><option>Sim</option><option>Não</option><option>Não validado</option></select></label>
-<label>Aparelho<select name="aparelho"><option></option><option>Pessoal</option><option>Corporativo</option><option>Não validado</option></select></label>
-<label>Marca<input name="marca" autocomplete="off"></label>
-<label>Modelo<input name="modelo" autocomplete="off"></label>
-<label>IMEI / Número de série<input name="imei_serial" autocomplete="off"></label>
-<label>Possui eSIM?<select name="esim"><option></option><option>Sim</option><option>Não</option><option>Não validado</option></select></label>
-<label>EID<input name="eid" autocomplete="off"></label>
-<label>CHIP / ICCID<input name="chip" autocomplete="off"></label>
+<label>Tipo de aparelho<select name="aparelho"><option></option><option>Pessoal</option><option>Corporativo</option><option>Não validado</option></select></label>
+<label hidden>Marca<input name="marca" autocomplete="off"></label>
+<label hidden>Modelo<input name="modelo" autocomplete="off"></label>
+<label hidden>IMEI / Número de série<input name="imei_serial" autocomplete="off"></label>
+<label hidden>Possui eSIM?<select name="esim"><option></option><option>Sim</option><option>Não</option><option>Não validado</option></select></label>
+<label hidden>EID<input name="eid" autocomplete="off"></label>
+<label hidden>CHIP / ICCID<input name="chip" autocomplete="off"></label>
 </section>
 <footer><output role="status"></output><button>Salvar</button></footer>
 </form></main>
@@ -49,15 +53,28 @@ const statusEl=document.querySelector('output');
 const campos=Array.from(form.querySelectorAll('input,select'));
 const local='cadastro-v4:'+projeto+location.pathname.replace(/index\.html$/,'');
 let pedido=null;
+const porNome=Object.fromEntries(campos.map(c=>[c.name,c]));
+function ajustar(){
+ const corporativo=porNome.aparelho.value==='Corporativo';
+ for(const nome of ['marca','modelo','imei_serial','esim','eid','chip']){
+  const campo=porNome[nome];
+  const visivel=corporativo && (nome!=='eid'||porNome.esim.value==='Sim');
+  campo.parentElement.hidden=!visivel;
+  campo.disabled=!visivel||salvar.disabled;
+  if(!visivel)campo.value='';
+ }
+}
+ajustar();
 function mostrar(texto,erro=false){
  statusEl.textContent=texto;
  statusEl.style.color=erro?'#a22b22':'#126859';
 }
 function bloquear(valor){
  for(const campo of [...campos,salvar]) campo.disabled=valor;
+ ajustar();
 }
 async function chamar(payload){
- const resposta=await fetch(projeto+'/rest/v1/rpc/salvar_cadastro',{
+ const resposta=await fetch(projeto+'/rest/v1/rpc/salvar_cadastro_v5',{
   method:'POST', headers:{'Content-Type':'application/json',apikey:chave},
   body:JSON.stringify(payload),signal:AbortSignal.timeout(20000),credentials:'omit',redirect:'error'
  });
@@ -68,19 +85,20 @@ async function chamar(payload){
   try{localStorage.removeItem(local)}catch{}
   mostrar('Ativação inválida. Clique em Salvar e informe o último código gerado pelo SQL.',true);
  }else if(resposta.status===404||erro==='PGRST202'){
-  mostrar('Função não encontrada. Execute supabase.sql no projeto iwykywtjwcldasngbkfu e aguarde a atualização da API.',true);
+  mostrar('Função não encontrada. Execute atualizar-v5.sql no projeto iwykywtjwcldasngbkfu e aguarde a atualização da API.',true);
  }else if(resposta.status===401){
   mostrar('401 · Confira se a chave pública está ativa no projeto iwykywtjwcldasngbkfu.',true);
  }else if(resposta.status===403||erro==='42501'){
-  mostrar('Permissão negada. Confira a permissão de execução da função salvar_cadastro.',true);
+  mostrar('Permissão negada. Confira a permissão de execução da função salvar_cadastro_v5.',true);
  }else mostrar('Sem confirmação do Supabase ('+erro+'). Confira o SQL e a conexão.',true);
  return false;
 }
-form.oninput=()=>{pedido=null;mostrar('')};
+form.onchange=form.oninput=()=>{ajustar();pedido=null;mostrar('')};
 form.onsubmit=async e=>{
  e.preventDefault();
  if(salvar.disabled)return;
- const dados=Object.fromEntries(campos.map(c=>[c.name,c.value.trim()]));
+ ajustar();
+ const dados=Object.fromEntries(campos.filter(c=>!c.disabled).map(c=>[c.name,c.value.trim()]));
  if(!Object.values(dados).some(Boolean)){mostrar('Preencha pelo menos um campo.',true);campos[0].focus();return}
  let codigo;
  try{codigo=localStorage.getItem(local)}catch{}
@@ -100,11 +118,10 @@ form.onsubmit=async e=>{
  finally{bloquear(false)}
 };
 if(location.hash==='#teste'){
- bloquear(true);mostrar('v4 · Verificando conexão…');
+ bloquear(true);mostrar('v5 · Verificando conexão…');
  chamar({codigo:null,dados:null,pedido:null})
- .then(ok=>{if(ok)mostrar('v4 · iwykywtjwcldasngbkfu · API e função acessíveis. Nenhum cadastro enviado.')})
- .catch(()=>mostrar('v4 · Sem conexão com a API. Confira a rede e o estado do projeto.',true))
-  
+ .then(ok=>{if(ok)mostrar('v5 · iwykywtjwcldasngbkfu · API e função acessíveis. Nenhum cadastro enviado.')})
+ .catch(()=>mostrar('v5 · Sem conexão com a API. Confira a rede e o estado do projeto.',true))
  .finally(()=>bloquear(false));
 }
 </script></body></html>
