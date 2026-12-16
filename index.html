@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formulário</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#253343;font:14px system-ui;background:white}
+main{max-width:960px;margin:clamp(18px,5vw,64px) auto;padding:0 22px}
+section{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+section+section{margin-top:28px;border-top:1px solid #dce2e8;padding-top:28px}
+label{font-weight:500}
+input,select{display:block;margin-top:6px;width:100%;height:42px;border:1px solid #bdc9d4;border-radius:6px;background:white;color:inherit;font:16px system-ui;padding:0 10px}
+:focus-visible{outline:2px solid #16766e;outline-offset:1px}
+@media(max-width:800px){section{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){section{grid-template-columns:1fr}}
+footer{display:flex;align-items:center;gap:15px;justify-content:flex-end;margin:22px 0;color:#175e56}
+button{background:#126859;color:white;border:0;border-radius:7px;padding:12px 34px;font:600 15px system-ui;cursor:pointer}
+button:disabled{opacity:.6}button:hover{background:#10534b}
+</style></head><body><main><form id="cadastro">
+<section aria-label="Colaborador">
+<label>Nome completo<input name="nome" autocomplete="off"></label>
+<label>Telefone<input name="telefone" autocomplete="off"></label>
+<label>E-mail<input name="email" autocomplete="off"></label>
+<label>Empresa<input name="empresa" autocomplete="off"></label>
+<label>Departamento<input name="departamento" autocomplete="off"></label>
+<label>Cargo<input name="cargo" autocomplete="off"></label>
+<label>Gestor imediato<input name="gestor" autocomplete="off"></label>
+<label>E-mail do gestor<input name="email_gestor" autocomplete="off"></label>
+<label>Centro de custo<input name="centro_custo" autocomplete="off"></label>
+</section>
+<section aria-label="Dispositivo">
+<label>Linha corporativa?<select name="linha_corporativa"><option></option><option>Sim</option><option>Não</option><option>Não validado</option></select></label>
+<label>Aparelho<select name="aparelho"><option></option><option>Pessoal</option><option>Corporativo</option><option>Não validado</option></select></label>
+<label>Marca<input name="marca" autocomplete="off"></label>
+<label>Modelo<input name="modelo" autocomplete="off"></label>
+<label>IMEI / Número de série<input name="imei_serial" autocomplete="off"></label>
+<label>Possui eSIM?<select name="esim"><option></option><option>Sim</option><option>Não</option><option>Não validado</option></select></label>
+<label>EID<input name="eid" autocomplete="off"></label>
+<label>CHIP / ICCID<input name="chip" autocomplete="off"></label>
+</section>
+<footer><output role="status"></output><button>Salvar</button></footer>
+</form></main>
+<script>
+const projeto = "COLE_A_URL_DO_PROJETO";
+const chave = "COLE_A_CHAVE_PUBLICAVEL";
+const form=document.querySelector('form'), botao=document.querySelector('button'), aviso=document.querySelector('output');
+const campos=Array.from(form.querySelectorAll('input, select'));
+const storageKey='cadastro-v1:'+projeto+location.pathname;
+let tentativa;
+form.oninput=()=>{aviso.textContent='';tentativa=null};
+form.onsubmit=async e=>{
+ e.preventDefault();
+ if(botao.disabled)return;
+ const dados=Object.fromEntries(campos.map(c=>[c.name,c.value.trim()]));
+ if(!Object.values(dados).some(Boolean)){campos[0].focus();return}
+ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(projeto)||!chave.startsWith('sb_publishable_')){
+ aviso.textContent='Configure a URL e a chave pública no index.html.';return}
+ let codigo;
+ try{codigo=localStorage.getItem(storageKey)}catch{}
+ if(!codigo)codigo=prompt('Cole o código de ativação deste navegador. Use apenas em um perfil privativo de uso pessoal.')?.trim();
+ if(!codigo)return;
+ const bloquear=v=>{for(const c of [...campos,botao])c.disabled=v};
+ bloquear(true);aviso.textContent='Salvando…';
+ try{
+ tentativa??=crypto.randomUUID();
+ const res=await fetch(projeto+'/rest/v1/rpc/salvar_cadastro',{
+ method:'POST',headers:{apikey:chave,'Content-Type':'application/json'},
+ body:JSON.stringify({codigo,dados,pedido:tentativa}),signal:AbortSignal.timeout(20000)});
+ if(!res.ok){
+ const erro=await res.json().catch(()=>({}));
+ if(erro.message==='Ativação inválida'){try{localStorage.removeItem(storageKey)}catch{}}
+ aviso.textContent=erro.message==='Ativação inválida'?'Código inválido. Tente novamente.':'Falha ao salvar ('+res.status+'). Confira a configuração.';return}
+ if(await res.json()!==true)throw Error();
+ try{localStorage.setItem(storageKey,codigo)}catch{}
+ form.reset();tentativa=null;aviso.textContent='Salvo no Supabase.';
+ }catch{aviso.textContent='Sem confirmação. Tente salvar novamente sem editar.'}
+ finally{bloquear(false)}
+};
+</script></body></html>
